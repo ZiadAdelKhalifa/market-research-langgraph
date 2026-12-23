@@ -1,0 +1,38 @@
+services:
+  api:
+    build: .
+    container_name: market-research-api
+    # Bound to localhost by default; place behind auth/TLS before exposing publicly.
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./outputs:/app/outputs
+    command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+
+  ui:
+    build: .
+    container_name: market-research-ui
+    ports:
+      - "127.0.0.1:8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - USE_API=true
+      - API_BASE_URL=http://api:8000
+    # UI talks to API over HTTP instead of sharing SQLite WAL directly across containers.
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
